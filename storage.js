@@ -25,11 +25,14 @@ function pgStore(url) {
   // Accept whatever was pasted (a psql command, a .env line, quotes) and pull the URL out of it.
   const found = String(url).match(/postgres(?:ql)?:\/\/[^\s'"`]+/i);
   let host = '';
-  try { if (!found) throw 0; url = found[0]; host = new URL(url).hostname; if (!host) throw 0; } catch {
+  try { if (!found) throw 0; url = found[0]; host = new URL(url).hostname; if (!host) throw 0; } catch {}
+  if (host && /%E2%80%A6|…|\.\.\./i.test(url)) throw new Error('DATABASE_URL still has the "…" placeholder dots from an example. Paste your own connection string copied from Neon (Connect button).');
+  if (!host) {
     const v = String(url).trim();
     throw new Error(`DATABASE_URL is not a valid connection string (it is ${v.length} characters and starts with "${v.slice(0, 6)}"). ` +
       'It must contain postgresql://… (in Neon: Connect, then copy the connection string).');
   }
+  url = url.replace(/([?&]sslmode=)(prefer|require|verify-ca)\b/, '$1verify-full');
   console.log('Connecting to database host ' + host);
   const { Pool } = require('pg');
   const local = /@(localhost|127\.0\.0\.1)[:/]/.test(url);
