@@ -11,7 +11,8 @@ const QRCode = require('qrcode');
 const PORT = process.env.PORT || 3000;
 const PASSWORD = process.env.PRESENTER_PASSWORD || 'changeme';
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
-const store = require('./storage')(process.env, DATA_DIR);
+let store;
+try { store = require('./storage')(process.env, DATA_DIR); } catch (e) { console.error('Could not open storage:', e.message); process.exit(1); }
 
 // ---------- storage ----------
 let decks = [];

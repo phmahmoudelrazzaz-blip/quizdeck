@@ -22,6 +22,12 @@ function fileStore(dir) {
 }
 
 function pgStore(url) {
+  url = url.trim().replace(/^psql\s+/, '').replace(/^['"]|['"]$/g, '');
+  let host = '';
+  try { const u = new URL(url); if (!/^postgres(ql)?:$/.test(u.protocol)) throw 0; host = u.hostname; } catch {
+    throw new Error('DATABASE_URL is not a valid connection string. It must start with postgresql:// (copy it from Neon: Connect, then Connection string).');
+  }
+  console.log('Connecting to database host ' + host);
   const { Pool } = require('pg');
   const local = /@(localhost|127\.0\.0\.1)[:/]/.test(url);
   const pool = new Pool({ connectionString: url, ssl: local || /sslmode=disable/.test(url) ? false : { rejectUnauthorized: false }, max: 5 });
