@@ -1,0 +1,50 @@
+/*
+VOICE: lively classroom, confident and clear from the back row.
+IDEA: a lecture hall projector plus a handheld answer pad.
+PICTURE: the slide itself, big, and bright answer tiles with shapes.
+COLOUR and TYPE: paper white, ink, signal tomato accent; Archivo + Inter.
+LAYOUT: one calm column on phones, full-bleed 16:9 stage for the presenter.
+*/
+@import url('https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Inter:wght@400;600&display=swap');
+:root{color-scheme:light dark;--bg:light-dark(#f6f5f1,#121316);--card:light-dark(#fff,#1c1e23);--ink:light-dark(#16171a,#f2f1ec);--mut:light-dark(#62656d,#a2a5ad);--line:light-dark(#e2e0d9,#2e3138);--acc:#ff4b2b;--ok:#1f9d55;--bad:#d64045;
+--o0:#e4572e;--o1:#2e86ab;--o2:#e0a100;--o3:#3a9e5c;--o4:#7768ae;--o5:#d14f8b}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Archivo,Inter,sans-serif;line-height:1.08;text-wrap:balance;margin:0 0 .4em}
+h1{font-size:clamp(32px,5vw,48px);font-weight:800}h2{font-size:24px}
+a{color:inherit}
+.wrap{max-width:1040px;margin:0 auto;padding:clamp(20px,4vw,48px) max(4vw,16px)}
+.narrow{max-width:460px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.grow{flex:1}
+.mut{color:var(--mut)}.small{font-size:14px}
+label{display:block;font-weight:600;font-size:14px;margin:14px 0 6px}
+input,textarea,select{width:100%;font:16px Inter,sans-serif;padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+textarea{min-height:110px;resize:vertical}
+input:focus-visible,textarea:focus-visible,select:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button,.btn{font:600 16px Inter,sans-serif;min-height:44px;padding:10px 18px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+button.pri,.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+button.ghost{background:transparent}
+.err{color:var(--bad);font-weight:600;min-height:1.5em;margin:8px 0 0}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:24px}
+.brand{font:800 20px Archivo,sans-serif;text-decoration:none}.brand b{color:var(--acc)}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.scroll{overflow-x:auto}
+.pill{display:inline-block;padding:2px 10px;border-radius:99px;background:var(--line);font-size:13px;font-weight:600}
+/* answer tiles */
+.opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.opt{position:relative;border:0;border-radius:14px;color:#fff;min-height:84px;padding:14px 14px 14px 52px;text-align:left;justify-content:flex-start;font-size:18px;line-height:1.25}
+.opt::before{content:"";position:absolute;left:16px;top:50%;width:22px;height:22px;margin-top:-11px;background:#fff;opacity:.9}
+.opt.s0::before{clip-path:polygon(50% 0,100% 100%,0 100%)}.opt.s1::before{clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+.opt.s2::before{border-radius:50%}.opt.s3::before{border-radius:3px}.opt.s4::before{clip-path:polygon(50% 0,100% 38%,82% 100%,18% 100%,0 38%)}
+.opt.s5::before{clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%)}
+.s0{background:var(--o0)}.s1{background:var(--o1)}.s2{background:var(--o2)}.s3{background:var(--o3)}.s4{background:var(--o4)}.s5{background:var(--o5)}
+.opt.dim{opacity:.3}.opt.pick{outline:4px solid var(--ink);outline-offset:3px}
+.opt .tick{margin-left:auto;font-size:22px}
+@media(max-width:520px){.opts{grid-template-columns:minmax(0,1fr)}.opt{min-height:64px}}
+@media(prefers-reduced-motion:no-preference){.pop{animation:pop .35s ease-out}@keyframes pop{from{transform:scale(.94);opacity:0}}}
+/* slide body text */
+.md p{margin:0 0 .6em}.md ul{margin:0 0 .6em;padding-left:1.2em}.md li{margin:.2em 0}

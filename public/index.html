@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Join the presentation</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+.hero{min-height:100svh;display:flex;flex-direction:column}
+.bar{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--card)}
+.bar b{font-family:Archivo,sans-serif}
+.stage{flex:1;display:flex;flex-direction:column;justify-content:center;padding:20px 16px 32px;max-width:640px;width:100%;margin:0 auto}
+.big{font:800 clamp(28px,8vw,40px)/1.1 Archivo,sans-serif;text-align:center;text-wrap:balance}
+.center{text-align:center}
+.timer{height:8px;background:var(--line);border-radius:9px;overflow:hidden;margin:6px 0 16px}.timer i{display:block;height:100%;background:var(--acc);transition:width .25s linear}
+.result{border-radius:16px;padding:22px;text-align:center;color:#fff;margin-bottom:16px}
+.result.ok{background:var(--ok)}.result.no{background:var(--bad)}.result.none{background:var(--mut)}
+.result b{display:block;font:800 30px Archivo,sans-serif}
+.codein{font:800 28px Archivo,sans-serif;letter-spacing:.18em;text-align:center}
+</style>
+</head><body>
+<div class="hero">
+  <div class="bar"><span class="brand">Quiz<b>Deck</b></span><span id="me" class="small"></span></div>
+  <div class="stage" id="stage">
+    <form id="join" class="card narrow" style="margin:0 auto;width:100%">
+      <h1 style="font-size:32px">Join the presentation</h1>
+      <p class="mut">Enter the code shown on the screen, then your name.</p>
+      <label for="code">Room code</label>
+      <input id="code" class="codein" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="000000" required>
+      <label for="name">Your name</label>
+      <input id="name" maxlength="24" autocomplete="nickname" placeholder="e.g. Sara K." required>
+      <p class="err" id="err" role="alert"></p>
+      <button class="pri" style="width:100%">Join</button>
+    </form>
+  </div>
+</div>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/common.js"></script>
+<script>
+{
+  const socket = io();
+  const params = new URLSearchParams(location.search);
+  const codeIn = $('#code'), nameIn = $('#name'), err = $('#err');
+  codeIn.value = params.get('code') || store.get('qd-code') || '';
+  nameIn.value = store.get('qd-name') || '';
+  let joined = null, state = null, tick = null;
+
+  function join(code, name, pid) {
+    return new Promise(res => socket.emit('play:join', { code, name, pid }, res));
+  }
+  // Rejoin automatically after a refresh or lost connection.
+  async function rejoin() {
+    const code = store.get('qd-code'), pid = store.get('qd-pid');
+    if (!code || !pid) return;
+    const r = await join(code, '', pid);
+    if (r.ok) { joined = { code, ...r }; $('#me').textContent = r.name; }
+    else { store.set('qd-pid', null); if (joined) location.reload(); }
+  }
+  socket.on('connect', rejoin);
+
+  $('#join').addEventListener('submit', async e => {
+    e.preventDefault(); err.textContent = '';
+    const code = codeIn.value.trim(), name = nameIn.value.trim();
+    const samePid = store.get('qd-code') === code ? store.get('qd-pid') : null;
+    let r = await join(code, name, samePid);
+    if (r.error) { err.textContent = r.error; return; }
+    store.set('qd-code', code); store.set('qd-pid', r.pid); store.set('qd-name', r.name);
+    joined = { code, ...r }; $('#me').textContent = r.name;
+  });
+
+  socket.on('play:state', s => { state = s; render(); });
+
+  function render() {
+    const s = state, st = $('#stage'); clearInterval(tick);
+    $('#me').textContent = `${s.name} · ${s.score} pts`;
+    if (s.ended) {
+      st.innerHTML = `<div class="pop center"><p class="mut">That's the end of</p><div class="big">${esc(s.title)}</div>
+        <div class="result ok" style="margin-top:24px"><span>You finished</span><b>#${s.rank} of ${s.of}</b><span>${s.score} points</span></div>
+        <button class="ghost" id="leave">Join another presentation</button></div>`;
+      $('#leave').onclick = () => { store.set('qd-pid', null); store.set('qd-code', null); location.href = '/'; };
+      return;
+    }
+    if (s.type === 'content' || (s.type === 'quiz' && s.phase === 'slide')) {
+      st.innerHTML = `<div class="center pop"><p class="mut">${s.type === 'quiz' ? 'Get ready, a question is coming' : 'Eyes on the screen'}</p>
+        <div class="big">${esc(s.type === 'quiz' ? 'Quiz time' : (s.slideTitle || s.title))}</div>
+        <p class="mut" style="margin-top:24px">You are #${s.rank} of ${s.of} with ${s.score} points</p></div>`;
+      return;
+    }
+    const sh = i => `s${i % 6}`;
+    if (s.phase === 'question') {
+      const end = Date.now() + s.remaining, total = s.remaining;
+      st.innerHTML = `<h2 class="pop">${esc(s.question)}</h2><div class="timer"><i id="tb" style="width:100%"></i></div>
+        <div class="opts">${s.options.map((o, i) => `<button class="opt ${sh(i)} ${s.mine ? (s.mine.choice === i ? 'pick' : 'dim') : ''}" data-i="${i}" ${s.mine ? 'disabled' : ''}>${esc(o)}</button>`).join('')}</div>
+        <p class="center mut" id="note">${s.mine ? 'Answer locked in. Waiting for others…' : 'Tap your answer. Faster correct answers score more.'}</p>`;
+      st.querySelectorAll('.opt').forEach(b => b.onclick = () => {
+        socket.emit('play:answer', { choice: +b.dataset.i });
+        st.querySelectorAll('.opt').forEach(x => { x.disabled = true; x.classList.add(x === b ? 'pick' : 'dim'); });
+        $('#note').textContent = 'Answer locked in. Waiting for others…';
+      });
+      const tb = $('#tb');
+      tick = setInterval(() => { const left = Math.max(0, end - Date.now()); tb.style.width = (100 * left / Math.max(total, 1)) + '%'; }, 250);
+      return;
+    }
+    // reveal
+    const m = s.mine, cls = !m ? 'none' : m.correct ? 'ok' : 'no';
+    st.innerHTML = `<div class="result ${cls} pop"><b>${!m ? 'No answer' : m.correct ? 'Correct!' : 'Not this time'}</b>
+      <span>${m && m.correct ? '+' + m.points + ' points · ' : ''}You are #${s.rank} of ${s.of}</span></div>
+      <h2>${esc(s.question)}</h2>
+      <div class="opts">${s.options.map((o, i) => `<div class="opt btn ${sh(i)} ${i === s.correct ? '' : 'dim'} ${m && m.choice === i ? 'pick' : ''}">${esc(o)}${i === s.correct ? '<span class="tick">✓</span>' : ''}</div>`).join('')}</div>`;
+  }
+}
+</script>
+</body></html>

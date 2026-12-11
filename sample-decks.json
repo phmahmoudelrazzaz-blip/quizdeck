@@ -1,0 +1,16 @@
+[
+  {
+    "id": "sample01",
+    "title": "How the Water Cycle Works",
+    "slides": [
+      { "type": "content", "title": "How the water cycle works", "body": "A short tour of how water moves around our planet.\n\nThis is a sample deck. Edit it or create your own from the dashboard.", "image": "" },
+      { "type": "content", "title": "Section 1: Evaporation", "body": "- The sun heats water in oceans, lakes and rivers\n- Water turns into **water vapour** and rises\n- Plants release vapour too; this is called **transpiration**", "image": "" },
+      { "type": "quiz", "question": "What powers evaporation?", "options": ["The moon", "Heat from the sun", "Wind only", "Gravity"], "correct": 1, "seconds": 20, "points": 1000 },
+      { "type": "content", "title": "Section 2: Condensation", "body": "- Rising vapour cools in the upper air\n- It turns back into tiny droplets\n- Billions of droplets together form **clouds**", "image": "" },
+      { "type": "quiz", "question": "Clouds are made of...", "options": ["Smoke", "Tiny water droplets or ice", "Dust only", "Water vapour gas"], "correct": 1, "seconds": 20, "points": 1000 },
+      { "type": "content", "title": "Section 3: Precipitation", "body": "- Droplets join and grow heavy\n- They fall as rain, snow, sleet or hail\n- Water collects and the cycle starts again", "image": "" },
+      { "type": "quiz", "question": "Which of these is NOT precipitation?", "options": ["Rain", "Snow", "Fog", "Hail"], "correct": 2, "seconds": 20, "points": 1000 },
+      { "type": "content", "title": "Thank you", "body": "Questions?", "image": "" }
+    ]
+  }
+]

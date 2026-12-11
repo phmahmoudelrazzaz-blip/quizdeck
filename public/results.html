@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Saved scores</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+.qs{display:grid;gap:12px;margin-top:12px}
+.bar{height:10px;border-radius:9px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;background:var(--ok)}
+.ans{font-size:14px}.ans.ok{color:var(--ok)}.ans.no{color:var(--bad)}
+</style>
+</head><body>
+<div class="wrap">
+  <div class="top"><a class="brand" href="/host">Quiz<b>Deck</b> <span class="mut small">saved scores</span></a><a class="btn" href="/host">Back to dashboard</a></div>
+  <div id="main"><p class="mut">Loading…</p></div>
+  <p class="err" id="err" role="alert"></p>
+</div>
+<script src="/common.js"></script>
+<script>
+{
+  const id = new URLSearchParams(location.search).get('id');
+  const main = $('#main');
+  async function list() {
+    const rs = await api('/api/results');
+    main.innerHTML = `<h1>Saved scores</h1>` + (rs.length ? `<div class="scroll"><table><thead><tr><th>Presentation</th><th>Date</th><th class="n">People</th><th class="n">Questions</th><th></th></tr></thead><tbody>
+      ${rs.map(r => `<tr><td><a href="/results?id=${encodeURIComponent(r.id)}"><b>${esc(r.deckTitle)}</b></a></td><td>${esc(fmtDate(r.startedAt))}${r.endedAt ? '' : ' <span class="pill">not ended</span>'}</td>
+        <td class="n">${r.players}</td><td class="n">${r.questions}</td><td class="n"><a class="btn" href="/results?id=${encodeURIComponent(r.id)}">Open</a></td></tr>`).join('')}</tbody></table></div>`
+      : '<p class="mut">No sessions yet. Scores appear here as soon as you present live.</p>');
+  }
+  async function one() {
+    const r = await api('/api/results/' + encodeURIComponent(id));
+    const asked = r.questions.filter(q => r.players.some(p => p.answers[q.slide]));
+    main.innerHTML = `<div class="row"><div class="grow"><h1>${esc(r.deckTitle)}</h1><p class="mut">${esc(fmtDate(r.startedAt))} · ${r.players.length} people · code ${esc(r.code)}</p></div>
+      <a class="btn pri" href="/api/results/${encodeURIComponent(r.id)}/csv?token=${encodeURIComponent(store.get('qd-token') || '')}">Download spreadsheet (CSV)</a>
+      <button class="ghost" id="del">Delete</button></div>
+      <h2 style="margin-top:20px">Leaderboard</h2>
+      <div class="scroll"><table><thead><tr><th class="n">#</th><th>Name</th><th class="n">Correct</th><th class="n">Score</th></tr></thead><tbody>
+      ${r.players.map((p, i) => `<tr><td class="n">${i + 1}</td><td>${esc(p.name)}</td><td class="n">${p.correct} / ${asked.length}</td><td class="n"><b>${p.score}</b></td></tr>`).join('') || '<tr><td colspan="4" class="mut">Nobody joined.</td></tr>'}
+      </tbody></table></div>
+      <h2 style="margin-top:28px">Questions</h2><div class="qs">${r.questions.map((q, n) => {
+        const ans = r.players.map(p => ({ name: p.name, a: p.answers[q.slide] })).filter(x => x.a), ok = ans.filter(x => x.a.correct).length;
+        return `<details class="card"><summary><b>Q${n + 1}. ${esc(q.question)}</b> <span class="mut small">· ${ans.length ? `${Math.round(100 * ok / ans.length)}% correct (${ok} of ${ans.length})` : 'not asked'}</span></summary>
+          <p class="small">Correct answer: <b>${esc(q.options[q.correct])}</b></p>${ans.length ? `<div class="bar"><i style="width:${100 * ok / ans.length}%"></i></div>` : ''}
+          <ul>${ans.map(x => `<li class="ans ${x.a.correct ? 'ok' : 'no'}">${esc(x.name)}: ${esc(q.options[x.a.choice])} ${x.a.correct ? '(+' + x.a.points + ', ' + (x.a.ms / 1000).toFixed(1) + 's)' : ''}</li>`).join('')}</ul></details>`; }).join('')}</div>`;
+    $('#del').onclick = async e => { if (!e.target.dataset.sure) { e.target.dataset.sure = 1; e.target.textContent = 'Click again to delete'; return; }
+      await api('/api/results/' + encodeURIComponent(id), { method: 'DELETE' }); location.href = '/results'; };
+  }
+  if (!store.get('qd-token')) location.href = '/host';
+  else (id ? one() : list()).catch(x => $('#err').textContent = x.message);
+}
+</script>
+</body></html>

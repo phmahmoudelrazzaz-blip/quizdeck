@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Presenting</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+html,body{height:100%;overflow:hidden}
+body{display:flex;flex-direction:column;background:#0f1013}
+.view{flex:1;display:grid;place-items:center;padding:12px;min-height:0}
+.stage{container-type:inline-size;position:relative;width:min(100%,calc((100vh - 84px) * 16 / 9));aspect-ratio:16/9;background:var(--card);color:var(--ink);border-radius:12px;overflow:hidden;box-shadow:0 20px 60px #0006}
+.in{position:absolute;inset:0;padding:6cqw 6cqw 5cqw;display:flex;flex-direction:column;font-size:2.8cqw;line-height:1.4}
+.in h1{font-size:5cqw;margin-bottom:2.2cqw}.in h2{font-size:3.6cqw;margin-bottom:2cqw}
+.chip{position:absolute;top:1.6cqw;right:1.6cqw;background:var(--ink);color:var(--card);border-radius:99px;padding:.5cqw 1.4cqw;font-size:1.4cqw;font-weight:600;z-index:2}
+.chip b{letter-spacing:.08em}
+.cbody{display:grid;grid-template-columns:minmax(0,1fr);gap:4cqw;flex:1;min-height:0;align-items:start}
+.cbody.img{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
+.cbody img{width:100%;max-height:34cqw;object-fit:contain;border-radius:1cqw}
+.cover{justify-content:center}.cover h1{font-size:6.4cqw}
+.in .opts{gap:1.4cqw;flex:1;align-content:end}
+.in .opt{min-height:7.5cqw;font-size:2.3cqw;padding:1.6cqw 2cqw 1.6cqw 5.6cqw;border-radius:1.2cqw;display:flex;align-items:center;position:relative;overflow:hidden}
+.in .opt::before{left:1.8cqw;width:2.2cqw;height:2.2cqw;margin-top:-1.1cqw}
+.in .opt .fill{position:absolute;inset:0 auto 0 0;background:#fff3;z-index:0}
+.in .opt span{position:relative;z-index:1}.in .opt .cnt{margin-left:auto;font:800 2.6cqw Archivo,sans-serif}
+.qhead{display:flex;gap:3cqw;align-items:flex-start}
+.qhead h2{flex:1;font-size:3.8cqw}
+.clock{flex:none;width:9cqw;height:9cqw;border-radius:50%;display:grid;place-items:center;background:var(--acc);color:#fff;font:800 4cqw Archivo,sans-serif}
+.meta{display:flex;justify-content:space-between;color:var(--mut);margin:1cqw 0 1.6cqw;font-size:1.8cqw}
+.split{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:3cqw;flex:1;min-height:0}
+.lb{background:var(--bg);border-radius:1.2cqw;padding:2cqw;font-size:1.9cqw}
+.lb h3{font-size:2.2cqw}.lb ol{margin:0;padding:0;list-style:none}.lb li{display:flex;gap:1cqw;padding:.5cqw 0;border-bottom:1px solid var(--line)}
+.lb li .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lb .g{color:var(--ok);font-weight:600}
+.lobby{display:grid;grid-template-columns:minmax(0,1fr) 30cqw;gap:4cqw;align-items:center;height:100%}
+.lobby img{width:100%;background:#fff;border-radius:1cqw;padding:1cqw}
+.code{font:800 9cqw/1 Archivo,sans-serif;letter-spacing:.06em;color:var(--acc)}
+.names{display:flex;flex-wrap:wrap;gap:.8cqw;margin-top:2cqw;max-height:12cqw;overflow:auto}.names span{background:var(--bg);border-radius:99px;padding:.3cqw 1.2cqw;font-size:1.6cqw}
+.names span.off{opacity:.45}
+.ctl{display:flex;gap:8px;align-items:center;padding:8px 12px;background:#17191d;color:#e9e9e6;flex-wrap:wrap}
+.ctl button{background:#262a31;color:#fff;border-color:#363b44;min-height:40px;padding:6px 14px}
+.ctl button.pri{background:var(--acc);border-color:var(--acc)}
+.ctl .sp{flex:1}.ctl .info{font-size:14px;color:#b6b9bf}
+.overlay{position:fixed;inset:0;background:#000b;display:grid;place-items:center;z-index:9;color:#fff;text-align:center;padding:20px}
+</style>
+</head><body>
+<div class="view"><div class="stage" id="stage"><div class="in"><p>Connecting…</p></div></div></div>
+<div class="ctl">
+  <button id="prev" aria-label="Previous slide">◀ Prev</button><button id="next" class="pri">Next ▶</button>
+  <span class="info" id="pos"></span><span class="sp"></span>
+  <span class="info" id="ppl"></span>
+  <button id="lobbyBtn">Join screen</button><button id="fs">Full screen</button><button id="end">End</button><a class="btn" href="/host" style="min-height:40px;background:#262a31;color:#fff;border-color:#363b44">Exit</a>
+</div>
+<div class="overlay" id="ov" hidden></div>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/common.js"></script>
+<script>
+{
+  const code = new URLSearchParams(location.search).get('code');
+  const joinUrl = location.origin + '/?code=' + code;
+  const socket = io();
+  let st = null, lobby = true, tick = null, qr = '/api/qr?text=' + encodeURIComponent(joinUrl);
+
+  socket.on('connect', () => socket.emit('host:attach', { token: store.get('qd-token'), code }, r => {
+    if (r?.error) { $('#ov').hidden = false; $('#ov').innerHTML = `<div><h2>${esc(r.error)}</h2><a class="btn pri" href="/host">Back to dashboard</a></div>`; }
+    else $('#ov').hidden = true;
+  }));
+  socket.on('disconnect', () => { $('#ov').hidden = false; $('#ov').innerHTML = '<h2>Reconnecting…</h2>'; });
+  socket.on('host:state', s => { st = s; render(); });
+
+  const chip = () => `<div class="chip">Join at ${esc(location.host)} · code <b>${esc(code)}</b></div>`;
+  const shape = i => 's' + (i % 6);
+
+  function render() {
+    const s = st, el = $('#stage'); clearInterval(tick); if (!s) return;
+    $('#pos').textContent = `Slide ${s.index + 1} of ${s.total}`;
+    $('#ppl').textContent = `${s.players.filter(p => p.online).length} online · ${s.players.length} joined`;
+    $('#prev').disabled = s.index === 0 || s.ended;
+    const sl = s.slide;
+    const nextLabel = lobby ? 'Start ▶' : sl.type === 'quiz' && s.phase === 'slide' ? 'Open question ▶' : sl.type === 'quiz' && s.phase === 'question' ? 'Reveal answer ▶' : s.index === s.total - 1 ? 'Finish ▶' : 'Next ▶';
+    $('#next').textContent = nextLabel; $('#next').disabled = s.ended && !lobby; $('#end').disabled = s.ended;
+    $('#lobbyBtn').textContent = lobby ? 'Back to slides' : 'Join screen';
+
+    if (s.ended) {
+      el.innerHTML = `<div class="in pop"><h1>Final scores</h1><div class="split"><div class="lb" style="font-size:2.3cqw"><ol>${(s.leaderboard || []).map((p, i) =>
+        `<li><b>${i + 1}</b><span class="nm">${esc(p.name)}</span><b>${p.score}</b></li>`).join('') || '<li>No players joined.</li>'}</ol></div>
+        <div><p>Thanks for taking part in <b>${esc(s.title)}</b>.</p><p class="mut">All scores are saved. Open <b>Saved scores</b> on the dashboard to see every answer or download a spreadsheet.</p></div></div></div>`;
+      return;
+    }
+    if (lobby) {
+      el.innerHTML = `<div class="in"><div class="lobby"><div><p class="mut" style="margin:0">Join on your phone at</p>
+        <h2 style="font-size:3.4cqw;word-break:break-all">${esc(location.host)}</h2><p class="mut" style="margin:0">with code</p><div class="code">${esc(code)}</div>
+        <div class="names">${s.players.map(p => `<span class="${p.online ? '' : 'off'}">${esc(p.name)}</span>`).join('') || '<span>Waiting for people to join…</span>'}</div></div>
+        <img src="${qr}" alt="QR code to join"></div></div>`;
+      return;
+    }
+    if (sl.type === 'content') {
+      const cover = !sl.body && !sl.image;
+      el.innerHTML = chip() + `<div class="in pop ${cover ? 'cover' : ''}"><h1>${esc(sl.title)}</h1>
+        <div class="cbody ${sl.image ? 'img' : ''}"><div class="md">${md(sl.body)}</div>${sl.image && /^https?:\/\//.test(sl.image) ? `<img src="${esc(sl.image)}" alt="">` : ''}</div></div>`;
+      return;
+    }
+    const total = s.players.length || 0, max = Math.max(1, ...(s.counts || [0]));
+    const opts = sl.options.map((o, i) => {
+      const reveal = s.phase === 'reveal', c = reveal ? s.counts[i] : 0;
+      return `<div class="opt btn ${shape(i)} ${reveal && i !== sl.correct ? 'dim' : ''}">${reveal ? `<i class="fill" style="width:${100 * c / max}%"></i>` : ''}
+        <span>${esc(o)}</span>${reveal ? `<span class="cnt">${i === sl.correct ? '✓ ' : ''}${c}</span>` : ''}</div>`;
+    }).join('');
+    const head = `<div class="qhead"><h2>${esc(sl.question)}</h2>${s.phase === 'question' ? `<div class="clock" id="clock">${Math.ceil(s.remaining / 1000)}</div>` : ''}</div>`;
+    if (s.phase === 'reveal') {
+      el.innerHTML = chip() + `<div class="in pop">${head}<div class="meta"><span>${s.answered} of ${total} answered</span><span>Correct answer: ${esc(sl.options[sl.correct])}</span></div>
+        <div class="split"><div class="opts" style="grid-template-columns:minmax(0,1fr)">${opts}</div>
+        <div class="lb"><h3>Leaderboard</h3><ol>${(s.leaderboard || []).slice(0, 8).map((p, i) => `<li><b>${i + 1}</b><span class="nm">${esc(p.name)}</span>${p.gained ? `<span class="g">+${p.gained}</span>` : ''}<b>${p.score}</b></li>`).join('') || '<li>No players yet</li>'}</ol></div></div></div>`;
+      return;
+    }
+    el.innerHTML = chip() + `<div class="in pop">${head}<div class="meta"><span>${s.phase === 'question' ? `${s.answered} of ${total} answered` : `Quiz · ${sl.seconds} seconds · ${total} players ready`}</span>
+      <span>${s.phase === 'slide' ? 'Press Open question when ready' : 'Answer on your phone'}</span></div><div class="opts">${opts}</div></div>`;
+    if (s.phase === 'question') { const end = Date.now() + s.remaining; tick = setInterval(() => { const c = $('#clock'); if (c) c.textContent = Math.max(0, Math.ceil((end - Date.now()) / 1000)); }, 200); }
+  }
+
+  function next() {
+    if (!st || st.ended) return;
+    if (lobby) { lobby = false; return render(); }
+    const sl = st.slide;
+    if (sl.type === 'quiz' && st.phase === 'slide') return socket.emit('host:start');
+    if (sl.type === 'quiz' && st.phase === 'question') return socket.emit('host:reveal');
+    if (st.index === st.total - 1) return endIt();
+    socket.emit('host:goto', { index: st.index + 1 });
+  }
+  function prev() { if (st && !lobby && st.index > 0) socket.emit('host:goto', { index: st.index - 1 }); }
+  let sure = false;
+  function endIt() {
+    if (!sure) { sure = true; $('#end').textContent = 'Click again to end'; setTimeout(() => { sure = false; $('#end').textContent = 'End'; }, 3000); if (st.index === st.total - 1) $('#next').textContent = 'Click again to finish'; return; }
+    socket.emit('host:end');
+  }
+  $('#next').onclick = next; $('#prev').onclick = prev; $('#end').onclick = endIt;
+  $('#lobbyBtn').onclick = () => { lobby = !lobby; render(); };
+  $('#fs').onclick = () => { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}); };
+  addEventListener('keydown', e => {
+    if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); next(); }
+    if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); prev(); }
+    if (e.key === 'f') $('#fs').click();
+    if (e.key === 'j') $('#lobbyBtn').click();
+  });
+}
+</script>
+</body></html>

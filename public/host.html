@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Presenter dashboard</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+.decks{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}
+.deck h3{font-size:20px}
+.deck .row{margin-top:14px}
+.warn{background:#fff3cd;color:#5c4400;border-radius:10px;padding:10px 14px;margin-bottom:16px}
+</style>
+</head><body>
+<div class="wrap">
+  <div class="top"><a class="brand" href="/host">Quiz<b>Deck</b> <span class="mut small">presenter</span></a>
+    <div class="row" id="nav" hidden><a class="btn" href="/results">Saved scores</a><button class="ghost" id="out">Sign out</button></div></div>
+
+  <form id="login" class="card narrow" hidden>
+    <h1 style="font-size:32px">Presenter sign in</h1>
+    <label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" required>
+    <p class="err" id="lerr" role="alert"></p>
+    <button class="pri" style="width:100%">Sign in</button>
+  </form>
+
+  <div id="dash" hidden>
+    <p class="warn" id="pwwarn" hidden>You are using the default password. Set PRESENTER_PASSWORD on your server before presenting.</p>
+    <div class="row" style="margin-bottom:16px"><h1 class="grow" style="margin:0">Your presentations</h1>
+      <button class="pri" id="new">New presentation</button></div>
+    <div class="decks" id="decks"></div>
+    <p class="err" id="err" role="alert"></p>
+  </div>
+</div>
+<script src="/common.js"></script>
+<script>
+{
+  const show = signed => { $('#login').hidden = signed; $('#dash').hidden = $('#nav').hidden = !signed; };
+  async function load() {
+    const list = await api('/api/decks');
+    $('#decks').innerHTML = list.length ? list.map(d => `<div class="card deck"><h3>${esc(d.title)}</h3>
+      <span class="mut small">${d.slides} slides · ${d.quizzes} quizzes</span>
+      <div class="row"><button class="pri" data-present="${esc(d.id)}">Present live</button><a class="btn" href="/edit?id=${encodeURIComponent(d.id)}">Edit</a>
+      <button class="ghost" data-del="${esc(d.id)}" aria-label="Delete">Delete</button></div></div>`).join('')
+      : '<p class="mut">No presentations yet. Create your first one.</p>';
+  }
+  $('#decks').addEventListener('click', async e => {
+    const p = e.target.closest('[data-present]'), d = e.target.closest('[data-del]');
+    try {
+      if (p) { p.disabled = true; const { code } = await api('/api/sessions', { method: 'POST', body: { deckId: p.dataset.present } }); location.href = '/present?code=' + code; }
+      if (d) {
+        if (d.dataset.sure) { await api('/api/decks/' + d.dataset.del, { method: 'DELETE' }); load(); }
+        else { d.dataset.sure = 1; d.textContent = 'Click again to delete'; setTimeout(() => { delete d.dataset.sure; d.textContent = 'Delete'; }, 3000); }
+      }
+    } catch (x) { $('#err').textContent = x.message; }
+  });
+  $('#new').onclick = async () => {
+    const d = await api('/api/decks', { method: 'POST', body: { title: 'New presentation', slides: [{ type: 'content', title: 'Title slide', body: '' }] } });
+    location.href = '/edit?id=' + d.id;
+  };
+  $('#login').addEventListener('submit', async e => {
+    e.preventDefault(); $('#lerr').textContent = '';
+    try { const r = await api('/api/login', { method: 'POST', body: { password: $('#pw').value } }); store.set('qd-token', r.token); store.set('qd-defpw', r.defaultPassword ? '1' : null);
+      show(true); $('#pwwarn').hidden = !r.defaultPassword; load(); }
+    catch (x) { $('#lerr').textContent = x.message; }
+  });
+  $('#out').onclick = () => { store.set('qd-token', null); show(false); };
+  if (store.get('qd-token')) fetch('/api/check', { headers: { 'x-token': store.get('qd-token') } }).then(r => {
+    if (r.ok) { show(true); $('#pwwarn').hidden = !store.get('qd-defpw'); load(); } else { store.set('qd-token', null); show(false); } });
+  else show(false);
+}
+</script>
+</body></html>

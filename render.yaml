@@ -1,0 +1,14 @@
+# Render Blueprint: New > Blueprint, pick this repository, then fill in the two secret values.
+services:
+  - type: web
+    name: quizdeck
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: PRESENTER_PASSWORD
+        sync: false
+      - key: DATABASE_URL
+        sync: false

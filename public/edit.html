@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Edit presentation</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+.sl{margin-bottom:14px;border-left:6px solid var(--line)}
+.sl.quiz{border-left-color:var(--acc)}
+.sl .head{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.sl .head .pill{margin-right:auto}
+.sl .head button{min-height:36px;padding:6px 12px;font-size:14px}
+.optrow{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.optrow input[type=radio]{width:22px;height:22px;flex:none;accent-color:var(--ok)}
+.optrow .sw{width:14px;height:40px;border-radius:4px;flex:none}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.sticky{position:sticky;top:0;z-index:5;background:var(--bg);padding:12px 0;border-bottom:1px solid var(--line);margin-bottom:16px}
+.adds{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0 28px}
+</style>
+</head><body>
+<div class="wrap" style="max-width:820px">
+  <div class="top"><a class="brand" href="/host">Quiz<b>Deck</b> <span class="mut small">editor</span></a><a class="btn" href="/host">Back to dashboard</a></div>
+  <div class="sticky row"><input id="title" class="grow" aria-label="Presentation title" style="font:800 22px Archivo,sans-serif">
+    <span id="status" class="mut small"></span><button class="pri" id="save">Save</button></div>
+  <p class="mut small">Tip: put a quiz slide after each section. In text, start a line with "- " for a bullet and wrap words in **double stars** for bold.</p>
+  <div id="slides"></div>
+  <div class="adds"><button id="addC">+ Content slide</button><button id="addQ" class="pri">+ Quiz question</button></div>
+  <details class="card"><summary><b>Import or export as JSON</b></summary>
+    <p class="mut small">Copy this to back up the presentation, or paste one in and press Apply.</p>
+    <textarea id="json" style="min-height:220px;font:13px ui-monospace,monospace"></textarea>
+    <div class="row" style="margin-top:8px"><button id="copy">Copy</button><button id="apply">Apply</button><span id="jerr" class="err"></span></div>
+  </details>
+  <p class="err" id="err" role="alert"></p>
+</div>
+<script src="/common.js"></script>
+<script>
+{
+  const id = new URLSearchParams(location.search).get('id');
+  let deck = null, dirty = false;
+  const mark = d => { dirty = d; $('#status').textContent = d ? 'Unsaved changes' : 'All changes saved'; };
+  const blankQuiz = () => ({ type: 'quiz', question: '', options: ['', '', '', ''], correct: 0, seconds: 20, points: 1000 });
+
+  function slideHTML(s, i) {
+    const tools = `<div class="head"><span class="pill">${i + 1} · ${s.type === 'quiz' ? 'Quiz' : 'Content'}</span>
+      <button data-act="up" ${i ? '' : 'disabled'} aria-label="Move up">↑</button><button data-act="down" ${i < deck.slides.length - 1 ? '' : 'disabled'} aria-label="Move down">↓</button>
+      <button data-act="dup">Duplicate</button><button data-act="del">Delete</button></div>`;
+    if (s.type === 'quiz') return `<div class="card sl quiz" data-i="${i}">${tools}
+      <label>Question</label><input data-f="question" value="${esc(s.question)}" placeholder="Type the question">
+      <label>Answers <span class="mut">(select the correct one)</span></label>
+      ${s.options.map((o, j) => `<div class="optrow"><span class="sw s${j}"></span><input type="radio" name="c${i}" data-correct="${j}" ${s.correct === j ? 'checked' : ''} aria-label="Correct answer">
+        <input data-opt="${j}" value="${esc(o)}" placeholder="Answer ${j + 1}">${s.options.length > 2 ? `<button data-act="rmopt" data-j="${j}" aria-label="Remove answer">✕</button>` : ''}</div>`).join('')}
+      ${s.options.length < 6 ? '<button data-act="addopt">+ Answer</button>' : ''}
+      <div class="two"><div><label>Time limit (seconds)</label><input type="number" min="5" max="300" data-f="seconds" value="${s.seconds}"></div>
+      <div><label>Points for a fast correct answer</label><input type="number" min="0" max="5000" step="100" data-f="points" value="${s.points}"></div></div></div>`;
+    return `<div class="card sl" data-i="${i}">${tools}
+      <label>Title</label><input data-f="title" value="${esc(s.title)}" placeholder="Slide title">
+      <label>Text</label><textarea data-f="body" placeholder="- First point&#10;- Second point">${esc(s.body)}</textarea>
+      <label>Image link <span class="mut">(optional, https://…)</span></label><input data-f="image" value="${esc(s.image)}" placeholder="https://example.com/picture.jpg"></div>`;
+  }
+  function render() { $('#slides').innerHTML = deck.slides.map(slideHTML).join(''); $('#json').value = JSON.stringify({ title: deck.title, slides: deck.slides }, null, 2); }
+
+  $('#slides').addEventListener('input', e => {
+    const card = e.target.closest('[data-i]'); if (!card) return; const s = deck.slides[+card.dataset.i], t = e.target;
+    if (t.dataset.f) s[t.dataset.f] = t.type === 'number' ? +t.value : t.value;
+    if (t.dataset.opt != null) s.options[+t.dataset.opt] = t.value;
+    if (t.dataset.correct != null) s.correct = +t.dataset.correct;
+    mark(true);
+  });
+  $('#slides').addEventListener('click', e => {
+    const b = e.target.closest('button[data-act]'); if (!b) return; const i = +b.closest('[data-i]').dataset.i, S = deck.slides, s = S[i];
+    switch (b.dataset.act) {
+      case 'up': [S[i - 1], S[i]] = [S[i], S[i - 1]]; break;
+      case 'down': [S[i + 1], S[i]] = [S[i], S[i + 1]]; break;
+      case 'dup': S.splice(i + 1, 0, JSON.parse(JSON.stringify(s))); break;
+      case 'del': if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Click to confirm'; return; } S.splice(i, 1); break;
+      case 'addopt': s.options.push(''); break;
+      case 'rmopt': { const j = +b.dataset.j; s.options.splice(j, 1); if (s.correct === j) s.correct = 0; else if (s.correct > j) s.correct--; break; }
+    }
+    mark(true); render();
+  });
+  $('#title').addEventListener('input', e => { deck.title = e.target.value; mark(true); });
+  const add = s => { deck.slides.push(s); mark(true); render(); $('#slides').lastElementChild.scrollIntoView({ behavior: 'smooth' }); $('#slides').lastElementChild.querySelector('input').focus({ preventScroll: true }); };
+  $('#addC').onclick = () => add({ type: 'content', title: '', body: '', image: '' });
+  $('#addQ').onclick = () => add(blankQuiz());
+
+  async function save() {
+    for (const [i, s] of deck.slides.entries()) if (s.type === 'quiz' && (!s.question.trim() || s.options.filter(o => o.trim()).length < 2)) {
+      $('#err').textContent = `Slide ${i + 1}: a quiz needs a question and at least two answers.`; return; }
+    $('#err').textContent = ''; $('#save').disabled = true;
+    try { deck = await api('/api/decks/' + id, { method: 'PUT', body: deck }); render(); mark(false); } catch (x) { $('#err').textContent = x.message; }
+    $('#save').disabled = false;
+  }
+  $('#save').onclick = save;
+  addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); save(); } });
+  addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
+  $('#copy').onclick = () => navigator.clipboard.writeText($('#json').value).then(() => $('#jerr').textContent = 'Copied', () => $('#jerr').textContent = 'Select the text and copy it');
+  $('#apply').onclick = () => {
+    try { const j = JSON.parse($('#json').value); if (!Array.isArray(j.slides)) throw 0; deck.title = j.title || deck.title; deck.slides = j.slides; $('#title').value = deck.title; $('#jerr').textContent = ''; mark(true); render(); }
+    catch { $('#jerr').textContent = 'That is not valid presentation JSON.'; }
+  };
+  api('/api/decks/' + id).then(d => { deck = d; $('#title').value = d.title; render(); mark(false); }).catch(x => $('#err').textContent = x.message);
+}
+</script>
+</body></html>
