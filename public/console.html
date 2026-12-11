@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Private console</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+body{background:var(--bg)}
+.wrap{max-width:1240px}
+.bar{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);padding:10px max(3vw,12px);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.bar h1{font-size:20px;margin:0}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:18px;align-items:start}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.now h2{font-size:26px}
+.optl{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;margin-bottom:6px;background:var(--bg)}
+.optl .sw{width:12px;height:28px;border-radius:3px;flex:none}
+.optl .t{flex:1}.optl .c{font:800 20px Archivo,sans-serif;font-variant-numeric:tabular-nums}
+.optl.ok{outline:2px solid var(--ok)}
+.meter{height:6px;border-radius:6px;background:var(--line);overflow:hidden;margin-top:4px}.meter i{display:block;height:100%;background:var(--ink)}
+.sw.s0{background:var(--o0)}.sw.s1{background:var(--o1)}.sw.s2{background:var(--o2)}.sw.s3{background:var(--o3)}.sw.s4{background:var(--o4)}.sw.s5{background:var(--o5)}
+.toggle{display:flex;align-items:center;gap:10px;margin:8px 0;font-weight:600;cursor:pointer}
+.toggle input{width:22px;height:22px;accent-color:var(--acc)}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--ok);margin-right:6px}.dot.off{background:var(--line)}
+td .yes{color:var(--ok);font-weight:600}td .no{color:var(--bad);font-weight:600}
+.big{font:800 40px Archivo,sans-serif;font-variant-numeric:tabular-nums}
+.hint{background:#fff3cd;color:#5c4400;border-radius:10px;padding:10px 14px;font-size:14px}
+</style>
+</head><body>
+<div class="bar">
+  <h1>Private console</h1><span class="pill" id="code"></span><span class="mut small grow" id="pos"></span>
+  <button id="prev">◀ Prev</button><button class="pri" id="next">Next ▶</button><button id="end">End</button>
+</div>
+<div class="wrap">
+  <p class="hint">Only you should see this window. Keep it off the shared screen: share just the presentation window or tab, not your whole desktop.</p>
+  <div class="grid">
+    <div>
+      <div class="card now" id="now"></div>
+      <div class="card" style="margin-top:16px">
+        <h3>Shared screen</h3>
+        <label class="toggle"><input type="checkbox" id="pNames"> Hide people's names</label>
+        <label class="toggle"><input type="checkbox" id="pResults"> Hide results (answer counts, leaderboard, final scores)</label>
+        <div class="row" style="margin-top:10px"><button id="lobbyBtn">Show join screen</button></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="row"><h3 class="grow" style="margin:0">People</h3><span class="mut small" id="cnt"></span></div>
+      <div class="scroll"><table><thead><tr><th class="n">#</th><th>Name</th><th id="ansH">This question</th><th class="n">Correct</th><th class="n">Score</th></tr></thead><tbody id="rows"></tbody></table></div>
+    </div>
+  </div>
+  <p class="err" id="err" role="alert"></p>
+</div>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/common.js"></script>
+<script src="/hostctl.js"></script>
+<script>
+{
+  const code = new URLSearchParams(location.search).get('code');
+  const socket = io(); let st = null, tick = null, sure = false;
+  $('#code').textContent = 'Code ' + code;
+  socket.on('connect', () => socket.emit('host:attach', { token: store.get('qd-token'), code }, r => { $('#err').textContent = r?.error || ''; }));
+  socket.on('disconnect', () => { $('#err').textContent = 'Reconnecting…'; });
+  socket.on('host:state', s => { st = s; render(); });
+
+  function render() {
+    const s = st, sl = s.slide; clearInterval(tick);
+    $('#pos').textContent = s.ended ? 'Presentation ended' : s.lobby ? 'Showing the join screen' : `Slide ${s.index + 1} of ${s.total}`;
+    $('#next').textContent = hostNextLabel(s); $('#next').disabled = s.ended; $('#end').disabled = s.ended; $('#prev').disabled = s.ended || s.lobby || s.index === 0;
+    $('#pNames').checked = !!s.privacy?.names; $('#pResults').checked = !!s.privacy?.results;
+    $('#lobbyBtn').textContent = s.lobby ? 'Back to slides' : 'Show join screen'; $('#lobbyBtn').disabled = s.ended;
+    const online = s.roster.filter(p => p.online).length;
+    $('#cnt').textContent = `${s.roster.length} joined · ${online} online`;
+
+    const quiz = sl.type === 'quiz';
+    let html;
+    if (!quiz) html = `<p class="mut small">Content slide</p><h2>${esc(sl.title || 'Untitled slide')}</h2>`;
+    else {
+      const total = Math.max(1, s.answered);
+      html = `<p class="mut small">Quiz · ${sl.seconds}s · ${s.phase === 'slide' ? 'not opened yet' : s.phase === 'question' ? 'open now' : 'answer revealed'}</p>
+        <div class="row"><h2 class="grow">${esc(sl.question)}</h2>${s.phase === 'question' ? `<span class="big" id="clock">${Math.ceil(s.remaining / 1000)}</span>` : ''}</div>
+        <p class="small"><b>${s.answered}</b> of ${s.roster.length} answered</p>
+        ${sl.options.map((o, i) => `<div class="optl ${i === sl.correct ? 'ok' : ''}"><span class="sw s${i % 6}"></span><div class="t">${esc(o)}${i === sl.correct ? ' <span class="pill">correct</span>' : ''}
+          <div class="meter"><i style="width:${100 * (s.counts[i] || 0) / total}%"></i></div></div><span class="c">${s.counts[i] || 0}</span></div>`).join('')}`;
+    }
+    if (s.next) html += `<p class="mut small" style="margin-top:14px">Next: ${esc(s.next)}</p>`;
+    $('#now').innerHTML = html;
+    if (quiz && s.phase === 'question') { const end = Date.now() + s.remaining; tick = setInterval(() => { const c = $('#clock'); if (c) c.textContent = Math.max(0, Math.ceil((end - Date.now()) / 1000)); }, 200); }
+
+    $('#ansH').textContent = quiz ? 'This question' : 'Status';
+    $('#rows').innerHTML = s.roster.map((p, i) => {
+      let a = '<span class="mut">—</span>';
+      if (quiz && p.ans) a = `<span class="${p.ans.correct ? 'yes' : 'no'}">${p.ans.correct ? '✓' : '✗'} ${esc(sl.options[p.ans.choice])}</span>${p.ans.correct ? ` <span class="mut small">+${p.ans.points}</span>` : ''}`;
+      else if (quiz && s.phase === 'question') a = '<span class="mut">thinking…</span>';
+      else if (!quiz) a = `<span class="mut">${p.online ? 'online' : 'offline'}</span>`;
+      return `<tr><td class="n">${i + 1}</td><td><span class="dot ${p.online ? '' : 'off'}"></span>${esc(p.name)}</td><td>${a}</td><td class="n">${p.correct}</td><td class="n"><b>${p.score}</b></td></tr>`;
+    }).join('') || '<tr><td colspan="5" class="mut">Nobody has joined yet.</td></tr>';
+  }
+
+  const setPrivacy = () => socket.emit('host:privacy', { names: $('#pNames').checked, results: $('#pResults').checked });
+  $('#pNames').onchange = setPrivacy; $('#pResults').onchange = setPrivacy;
+  $('#lobbyBtn').onclick = () => st && socket.emit('host:lobby', { on: !st.lobby });
+  function endIt() {
+    if (!sure) { sure = true; $('#end').textContent = 'Click again to end'; setTimeout(() => { sure = false; $('#end').textContent = 'End'; }, 3000); return; }
+    socket.emit('host:end');
+  }
+  $('#next').onclick = () => { if (hostNext(socket, st) === 'end') endIt(); };
+  $('#prev').onclick = () => hostPrev(socket, st);
+  $('#end').onclick = endIt;
+  addEventListener('keydown', e => {
+    if (e.target.matches('input')) return;
+    if (['ArrowRight', 'PageDown'].includes(e.key)) { e.preventDefault(); $('#next').click(); }
+    if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); $('#prev').click(); }
+  });
+  if (!store.get('qd-token')) location.href = '/host';
+}
+</script>
+</body></html>

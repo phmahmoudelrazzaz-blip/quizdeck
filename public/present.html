@@ -38,6 +38,10 @@ body{display:flex;flex-direction:column;background:#0f1013}
 .ctl button{background:#262a31;color:#fff;border-color:#363b44;min-height:40px;padding:6px 14px}
 .ctl button.pri{background:var(--acc);border-color:var(--acc)}
 .ctl .sp{flex:1}.ctl .info{font-size:14px;color:#b6b9bf}
+.ctl.hide{display:none}
+.showbar{position:fixed;right:8px;bottom:8px;opacity:.25;background:#262a31;color:#fff;border-color:#363b44;min-height:36px;padding:4px 10px;font-size:13px}
+.showbar:hover{opacity:1}
+.priv{font-size:13px;color:#9fd8b0}
 .overlay{position:fixed;inset:0;background:#000b;display:grid;place-items:center;z-index:9;color:#fff;text-align:center;padding:20px}
 </style>
 </head><body>
@@ -45,18 +49,21 @@ body{display:flex;flex-direction:column;background:#0f1013}
 <div class="ctl">
   <button id="prev" aria-label="Previous slide">◀ Prev</button><button id="next" class="pri">Next ▶</button>
   <span class="info" id="pos"></span><span class="sp"></span>
-  <span class="info" id="ppl"></span>
-  <button id="lobbyBtn">Join screen</button><button id="fs">Full screen</button><button id="end">End</button><a class="btn" href="/host" style="min-height:40px;background:#262a31;color:#fff;border-color:#363b44">Exit</a>
+  <span class="info" id="ppl"></span><span class="priv" id="priv"></span>
+  <button id="console" class="pri" title="Opens a private window with names, answers and scores">Private console</button>
+  <button id="lobbyBtn">Join screen</button><button id="hidebar" title="Hide this bar (H)">Hide bar</button><button id="fs">Full screen</button><button id="end">End</button><a class="btn" href="/host" style="min-height:40px;background:#262a31;color:#fff;border-color:#363b44">Exit</a>
 </div>
+<button class="showbar" id="showbar" hidden>Show controls (H)</button>
 <div class="overlay" id="ov" hidden></div>
 <script src="/socket.io/socket.io.js"></script>
 <script src="/common.js"></script>
+<script src="/hostctl.js"></script>
 <script>
 {
   const code = new URLSearchParams(location.search).get('code');
   const joinUrl = location.origin + '/?code=' + code;
   const socket = io();
-  let st = null, lobby = true, tick = null, qr = '/api/qr?text=' + encodeURIComponent(joinUrl);
+  let st = null, tick = null, qr = '/api/qr?text=' + encodeURIComponent(joinUrl);
 
   socket.on('connect', () => socket.emit('host:attach', { token: store.get('qd-token'), code }, r => {
     if (r?.error) { $('#ov').hidden = false; $('#ov').innerHTML = `<div><h2>${esc(r.error)}</h2><a class="btn pri" href="/host">Back to dashboard</a></div>`; }
@@ -74,10 +81,16 @@ body{display:flex;flex-direction:column;background:#0f1013}
     $('#ppl').textContent = `${s.players.filter(p => p.online).length} online · ${s.players.length} joined`;
     $('#prev').disabled = s.index === 0 || s.ended;
     const sl = s.slide;
-    const nextLabel = lobby ? 'Start ▶' : sl.type === 'quiz' && s.phase === 'slide' ? 'Open question ▶' : sl.type === 'quiz' && s.phase === 'question' ? 'Reveal answer ▶' : s.index === s.total - 1 ? 'Finish ▶' : 'Next ▶';
-    $('#next').textContent = nextLabel; $('#next').disabled = s.ended && !lobby; $('#end').disabled = s.ended;
+    const lobby = s.lobby, P = s.privacy || {};
+    $('#next').textContent = hostNextLabel(s); $('#next').disabled = s.ended; $('#end').disabled = s.ended;
     $('#lobbyBtn').textContent = lobby ? 'Back to slides' : 'Join screen';
+    $('#priv').textContent = P.names || P.results ? 'Private mode on' : '';
+    if (P.names) $('#ppl').textContent = `${s.players.length} joined`;
 
+    if (s.ended && P.results) {
+      el.innerHTML = `<div class="in pop cover"><h1>Thank you!</h1><p>That's the end of <b>${esc(s.title)}</b>. Your score and rank are on your phone.</p></div>`;
+      return;
+    }
     if (s.ended) {
       el.innerHTML = `<div class="in pop"><h1>Final scores</h1><div class="split"><div class="lb" style="font-size:2.3cqw"><ol>${(s.leaderboard || []).map((p, i) =>
         `<li><b>${i + 1}</b><span class="nm">${esc(p.name)}</span><b>${p.score}</b></li>`).join('') || '<li>No players joined.</li>'}</ol></div>
@@ -87,7 +100,7 @@ body{display:flex;flex-direction:column;background:#0f1013}
     if (lobby) {
       el.innerHTML = `<div class="in"><div class="lobby"><div><p class="mut" style="margin:0">Join on your phone at</p>
         <h2 style="font-size:3.4cqw;word-break:break-all">${esc(location.host)}</h2><p class="mut" style="margin:0">with code</p><div class="code">${esc(code)}</div>
-        <div class="names">${s.players.map(p => `<span class="${p.online ? '' : 'off'}">${esc(p.name)}</span>`).join('') || '<span>Waiting for people to join…</span>'}</div></div>
+        <div class="names">${P.names ? `<span>${s.players.length} ${s.players.length === 1 ? 'person has' : 'people have'} joined</span>` : s.players.map(p => `<span class="${p.online ? '' : 'off'}">${esc(p.name)}</span>`).join('') || '<span>Waiting for people to join…</span>'}</div></div>
         <img src="${qr}" alt="QR code to join"></div></div>`;
       return;
     }
@@ -98,16 +111,22 @@ body{display:flex;flex-direction:column;background:#0f1013}
       return;
     }
     const total = s.players.length || 0, max = Math.max(1, ...(s.counts || [0]));
+    const showCounts = s.phase === 'reveal' && !P.results;
     const opts = sl.options.map((o, i) => {
-      const reveal = s.phase === 'reveal', c = reveal ? s.counts[i] : 0;
-      return `<div class="opt btn ${shape(i)} ${reveal && i !== sl.correct ? 'dim' : ''}">${reveal ? `<i class="fill" style="width:${100 * c / max}%"></i>` : ''}
-        <span>${esc(o)}</span>${reveal ? `<span class="cnt">${i === sl.correct ? '✓ ' : ''}${c}</span>` : ''}</div>`;
+      const reveal = s.phase === 'reveal', c = showCounts ? s.counts[i] : 0;
+      return `<div class="opt btn ${shape(i)} ${reveal && i !== sl.correct ? 'dim' : ''}">${showCounts ? `<i class="fill" style="width:${100 * c / max}%"></i>` : ''}
+        <span>${esc(o)}</span>${reveal ? `<span class="cnt">${i === sl.correct ? '✓' : ''}${showCounts ? ' ' + c : ''}</span>` : ''}</div>`;
     }).join('');
     const head = `<div class="qhead"><h2>${esc(sl.question)}</h2>${s.phase === 'question' ? `<div class="clock" id="clock">${Math.ceil(s.remaining / 1000)}</div>` : ''}</div>`;
+    if (s.phase === 'reveal' && P.results) {
+      el.innerHTML = chip() + `<div class="in pop">${head}<div class="meta"><span>${s.answered} of ${total} answered</span><span>Check your phone for your score</span></div>
+        <div class="opts">${opts}</div></div>`;
+      return;
+    }
     if (s.phase === 'reveal') {
       el.innerHTML = chip() + `<div class="in pop">${head}<div class="meta"><span>${s.answered} of ${total} answered</span><span>Correct answer: ${esc(sl.options[sl.correct])}</span></div>
         <div class="split"><div class="opts" style="grid-template-columns:minmax(0,1fr)">${opts}</div>
-        <div class="lb"><h3>Leaderboard</h3><ol>${(s.leaderboard || []).slice(0, 8).map((p, i) => `<li><b>${i + 1}</b><span class="nm">${esc(p.name)}</span>${p.gained ? `<span class="g">+${p.gained}</span>` : ''}<b>${p.score}</b></li>`).join('') || '<li>No players yet</li>'}</ol></div></div></div>`;
+        <div class="lb"><h3>Leaderboard</h3><ol>${(s.leaderboard || []).slice(0, 8).map((p, i) => `<li><b>${i + 1}</b><span class="nm">${P.names ? 'Player' : esc(p.name)}</span>${p.gained ? `<span class="g">+${p.gained}</span>` : ''}<b>${p.score}</b></li>`).join('') || '<li>No players yet</li>'}</ol></div></div></div>`;
       return;
     }
     el.innerHTML = chip() + `<div class="in pop">${head}<div class="meta"><span>${s.phase === 'question' ? `${s.answered} of ${total} answered` : `Quiz · ${sl.seconds} seconds · ${total} players ready`}</span>
@@ -115,29 +134,25 @@ body{display:flex;flex-direction:column;background:#0f1013}
     if (s.phase === 'question') { const end = Date.now() + s.remaining; tick = setInterval(() => { const c = $('#clock'); if (c) c.textContent = Math.max(0, Math.ceil((end - Date.now()) / 1000)); }, 200); }
   }
 
-  function next() {
-    if (!st || st.ended) return;
-    if (lobby) { lobby = false; return render(); }
-    const sl = st.slide;
-    if (sl.type === 'quiz' && st.phase === 'slide') return socket.emit('host:start');
-    if (sl.type === 'quiz' && st.phase === 'question') return socket.emit('host:reveal');
-    if (st.index === st.total - 1) return endIt();
-    socket.emit('host:goto', { index: st.index + 1 });
-  }
-  function prev() { if (st && !lobby && st.index > 0) socket.emit('host:goto', { index: st.index - 1 }); }
+  function next() { if (hostNext(socket, st) === 'end') endIt(); }
+  function prev() { hostPrev(socket, st); }
   let sure = false;
   function endIt() {
     if (!sure) { sure = true; $('#end').textContent = 'Click again to end'; setTimeout(() => { sure = false; $('#end').textContent = 'End'; }, 3000); if (st.index === st.total - 1) $('#next').textContent = 'Click again to finish'; return; }
     socket.emit('host:end');
   }
   $('#next').onclick = next; $('#prev').onclick = prev; $('#end').onclick = endIt;
-  $('#lobbyBtn').onclick = () => { lobby = !lobby; render(); };
+  $('#lobbyBtn').onclick = () => st && socket.emit('host:lobby', { on: !st.lobby });
+  $('#console').onclick = () => { if (!window.open('/console?code=' + code, 'qd-console', 'width=1100,height=800')) location.href = '/console?code=' + code; };
+  const bar = on => { $('.ctl').classList.toggle('hide', !on); $('#showbar').hidden = on; };
+  $('#hidebar').onclick = () => bar(false); $('#showbar').onclick = () => bar(true);
   $('#fs').onclick = () => { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}); };
   addEventListener('keydown', e => {
     if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); next(); }
     if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); prev(); }
     if (e.key === 'f') $('#fs').click();
     if (e.key === 'j') $('#lobbyBtn').click();
+    if (e.key === 'h') bar($('.ctl').classList.contains('hide'));
   });
 }
 </script>

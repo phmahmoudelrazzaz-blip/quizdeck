@@ -98,7 +98,8 @@ app.post('/api/sessions', auth, (req, res) => {
   const deck = decks.find(x => x.id === req.body?.deckId); if (!deck) return res.status(404).json({ error: 'Deck not found.' });
   const code = newCode();
   const s = { code, id: new Date().toISOString().slice(0, 10).replace(/-/g, '') + '-' + newId(6), deck: JSON.parse(JSON.stringify(deck)),
-    index: 0, phase: 'slide', players: new Map(), startedAt: new Date().toISOString(), endedAt: null, timer: null, qStart: 0, lastActive: Date.now() };
+    index: 0, phase: 'slide', players: new Map(), startedAt: new Date().toISOString(), endedAt: null, timer: null, qStart: 0, lastActive: Date.now(),
+    lobby: true, privacy: { names: true, results: true } };
   sessions.set(code, s); persist(s); res.json({ code });
 });
 app.get('/api/sessions/:code', (req, res) => { const s = sessions.get(req.params.code); s && !s.endedAt ? res.json({ ok: true, title: s.deck.title }) : res.status(404).json({ error: 'No live presentation with that code.' }); });
@@ -125,8 +126,13 @@ function hostState(s) {
   if (q.type === 'quiz') {
     out.answered = [...s.players.values()].filter(p => p.answers[s.index]).length;
     if (s.phase === 'question') out.remaining = Math.max(0, q.seconds * 1000 - (Date.now() - s.qStart));
-    if (s.phase === 'reveal') out.counts = distribution(s);
+    out.counts = distribution(s); // the shared screen only draws these after reveal
+    out.next = s.deck.slides[s.index + 1] ? (s.deck.slides[s.index + 1].title || s.deck.slides[s.index + 1].question || '') : '';
   }
+  out.lobby = s.lobby; out.privacy = s.privacy;
+  // Full list for the private console: rank, online, this slide's answer.
+  out.roster = ranking(s).map(p => ({ name: p.name, score: p.score, online: p.sockets.size > 0, ans: p.answers[s.index] || null,
+    correct: Object.values(p.answers).filter(a => a.correct).length }));
   if (s.phase === 'reveal' || s.endedAt) out.leaderboard = ranking(s).slice(0, 10).map(p => ({ name: p.name, score: p.score, gained: p.answers[s.index]?.points || 0 }));
   return out;
 }
@@ -163,14 +169,18 @@ io.on('connection', socket => {
     const s = host; if (!s || s.endedAt) return;
     const i = Math.max(0, Math.min(s.deck.slides.length - 1, +index || 0));
     if (s.phase === 'question') reveal(s);
-    s.index = i; s.phase = slideOf(s).type === 'quiz' && [...s.players.values()].some(p => p.answers[i]) ? 'reveal' : 'slide'; broadcast(s);
+    s.lobby = false; s.index = i; s.phase = slideOf(s).type === 'quiz' && [...s.players.values()].some(p => p.answers[i]) ? 'reveal' : 'slide'; broadcast(s);
   });
   socket.on('host:start', () => {
     const s = host; if (!s || s.endedAt || slideOf(s).type !== 'quiz' || s.phase !== 'slide') return;
     (s.asked ||= new Set()).add(s.index);
-    s.phase = 'question'; s.qStart = Date.now(); s.timer = setTimeout(() => reveal(s), slideOf(s).seconds * 1000 + 300); broadcast(s);
+    s.lobby = false; s.phase = 'question'; s.qStart = Date.now(); s.timer = setTimeout(() => reveal(s), slideOf(s).seconds * 1000 + 300); broadcast(s);
   });
   socket.on('host:reveal', () => host && reveal(host));
+  socket.on('host:lobby', ({ on } = {}) => { const s = host; if (!s || s.endedAt) return; s.lobby = !!on; broadcast(s); });
+  socket.on('host:privacy', ({ names, results } = {}) => {
+    const s = host; if (!s) return; s.privacy = { names: !!names, results: !!results }; broadcast(s);
+  });
   socket.on('host:end', () => {
     const s = host; if (!s || s.endedAt) return; if (s.phase === 'question') reveal(s);
     s.endedAt = new Date().toISOString(); persist(s); broadcast(s);

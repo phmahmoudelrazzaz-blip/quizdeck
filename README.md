@@ -9,12 +9,13 @@ A presentation website with live quizzes. You show slides on the big screen; you
 | `/` | Audience | Join with room code and name, answer quizzes, see own score and rank |
 | `/host` | You | Sign in, list presentations, create, edit, delete, start a live session |
 | `/edit?id=…` | You | Edit slides: content slides (title, text, image link) and quiz slides (2 to 6 answers, time limit, points) |
-| `/present?code=…` | You | Full-screen presenter: join screen with QR code, slides, live quiz with timer, answer chart and leaderboard |
+| `/present?code=…` | You | Full-screen presenter: join screen with QR code, slides, live quiz with timer, answer chart and leaderboard. Private mode (on by default) hides names and results from this shared screen |
+| `/console?code=…` | You | Private console (button on the presenter bar): controls, live answer counts, who answered what, full scores, and the switches for private mode. Keep it off the shared screen |
 | `/results` | You | Every past session: leaderboard, per-question answers, CSV download for Excel |
 
 Scoring: a correct answer earns between 50% and 100% of the question's points, more for answering faster. Wrong or no answer earns 0. Players who refresh or lose connection rejoin automatically with their score.
 
-Presenter keys: Right arrow, Space, Enter or a clicker's Page Down go forward (and open/reveal quizzes). Left arrow or Page Up go back. `F` full screen, `J` join screen.
+Presenter keys: Right arrow, Space, Enter or a clicker's Page Down go forward (and open/reveal quizzes). Left arrow or Page Up go back. `F` full screen, `J` join screen, `H` hide or show the control bar.
 
 ## Run it on your laptop (simplest, scores stay on your computer)
 
