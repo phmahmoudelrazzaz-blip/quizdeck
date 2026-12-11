@@ -22,10 +22,13 @@ function fileStore(dir) {
 }
 
 function pgStore(url) {
-  url = url.trim().replace(/^psql\s+/, '').replace(/^['"]|['"]$/g, '');
+  // Accept whatever was pasted (a psql command, a .env line, quotes) and pull the URL out of it.
+  const found = String(url).match(/postgres(?:ql)?:\/\/[^\s'"`]+/i);
   let host = '';
-  try { const u = new URL(url); if (!/^postgres(ql)?:$/.test(u.protocol)) throw 0; host = u.hostname; } catch {
-    throw new Error('DATABASE_URL is not a valid connection string. It must start with postgresql:// (copy it from Neon: Connect, then Connection string).');
+  try { if (!found) throw 0; url = found[0]; host = new URL(url).hostname; if (!host) throw 0; } catch {
+    const v = String(url).trim();
+    throw new Error(`DATABASE_URL is not a valid connection string (it is ${v.length} characters and starts with "${v.slice(0, 6)}"). ` +
+      'It must contain postgresql://… (in Neon: Connect, then copy the connection string).');
   }
   console.log('Connecting to database host ' + host);
   const { Pool } = require('pg');
